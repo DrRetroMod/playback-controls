@@ -1,0 +1,30 @@
+id = "playback-controls"
+name = "Playback Controls"
+description = "Choose which Shuffle and Repeat controls appear on Now Playing."
+version = "0.3.0"
+author = "Dr.RetroMod"
+repository = "https://github.com/DrRetroMod/playback-controls"
+license = "GPL-3.0-only"
+api = "2.6"
+stability = "alpha"
+category = "media"
+
+[[module]]
+name = "main"
+trigger = "always"
+
+# HandleSelectRating sends GotoShuffleLayout here on music tracks.
+[[site]]
+name = "enter_shuffle"
+address = 0x0821426c
+expected = 0xebffe5ec
+kind = "call"
+argc = 2
+
+# Read of the initial selection after Apple sets the bar up.
+[[site]]
+name = "slider_ready"
+address = 0x082142cc
+expected = 0xebff30eb
+kind = "call"
+argc = 1

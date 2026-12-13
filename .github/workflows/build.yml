@@ -1,0 +1,31 @@
+name: Build and test
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: RepriseOS/repriseos
+          ref: a25dd9c6dcccc1eb720f1469713c44ce64f76f55 # v0.5.3
+          sparse-checkout: rvx-sdk
+          path: .sdk
+          persist-credentials: false
+      - name: Install ARM build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-dev libdigest-sha-perl
+      - name: Build RVX and run simulated controls
+        run: make release SDK="$GITHUB_WORKSPACE/.sdk/rvx-sdk" CROSS_COMPILE=arm-none-eabi-
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: playback-controls
+          path: dist/
+          if-no-files-found: error
