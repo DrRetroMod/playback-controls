@@ -82,10 +82,19 @@ static void restart_idle(uint32_t controller)
     ((void (*)(uint32_t))0x0820d7f0)(controller);
 }
 
-static void finish_shuffle(uint32_t controller)
+static int finish_shuffle(uint32_t controller)
 {
     /* Commit any pending shuffle change before sharing the same bar. */
-    ((int (*)(uint32_t))0x0821484c)(controller);
+    return ((int (*)(uint32_t))0x0821484c)(controller);
+}
+
+/* HandleSelectShuffleSlider at 082154d8 checks the commit result. If it
+ * changed Shuffle, 082155b0 returns to playback via controller slot 0x138
+ * without checking for chapter images or lyrics. */
+static void return_to_playback(uint32_t controller)
+{
+    typedef void (*return_fn)(uint32_t);
+    RV_METHOD(controller, 0x138, return_fn)(controller);
 }
 
 static int matches(void *bar, uint32_t base)
@@ -110,10 +119,8 @@ static void *strip_view(void *bar)
     return child && Object_GetInterface(child, Interface_OptionBar) == bar ? strip : NULL;
 }
 
-/* Move on the Select redraw itself. At low refresh rates six more
- * updates finish the slide without losing the first visible step. */
 enum { DurationUs = 230000, FrameMs = 10, MaxStepUs = 40000,
-       ScreenWidth = 320, FirstStep = 16 };
+       ScreenWidth = 320 };
 enum { IconGap = 12, TrackHeight = 27, OptionBarContext = 0xd8 };
 enum { OptionBarVtable = 0x089979c4, OptionBarAnimating = 0x1ac };
 typedef struct { int32_t top, left, bottom, right; } Rect;
@@ -128,6 +135,7 @@ static struct {
     int anchored, track_bar;
     int paired, shuffle_icon;
     unsigned shuffle_index;
+    uint32_t committed_controller;
     int inset, travel;
     uint32_t last, elapsed;
     struct rv_timer *timer;
@@ -300,6 +308,7 @@ static void restore(void *bar, void *icon)
     }
     motion.anchored = motion.track_bar = 0;
     motion.paired = motion.shuffle_icon = 0;
+    motion.committed_controller = 0;
     motion.bar = motion.icon = NULL;
 }
 
@@ -415,7 +424,9 @@ static void prepare_repeat(void *bar, void *icon, int animate)
         (uint32_t)motion.original_edges[10] == 0x80000210u) {
         motion.paired = motion.shuffle_icon = 1;
         motion.shuffle_index = INDEX(bar);
-        motion.travel = ScreenWidth - FirstStep;
+        /* The Select redraw must match the last native Shuffle frame.
+         * Only elapsed time moves the outgoing bar and its icon. */
+        motion.travel = ScreenWidth;
         motion.target_icon = shifted(motion.original_icon, -ScreenWidth);
         int32_t links[12];
         memcpy(links, motion.original_edges, sizeof links);
@@ -473,14 +484,22 @@ static int begin_repeat(void *bar, uint32_t controller)
     if (index >= ModeCount)
         return 0;
     saved_shuffle = INDEX(bar);
+    int committed = 0;
     if (controller) {
-        finish_shuffle(controller);
+        committed = finish_shuffle(controller);
         restart_idle(controller);
         bar = slider();
-        if (!matches(bar, ShuffleLabels))
+        if (!matches(bar, ShuffleLabels)) {
+            if (committed) {
+                return_to_playback(controller);
+                return 1;
+            }
             return 0;
+        }
     }
     display(bar, RepeatLabels, index, controller != 0);
+    if (committed)
+        motion.committed_controller = controller;
     return 1;
 }
 
@@ -523,7 +542,12 @@ static uint32_t action(uint32_t controller, uint32_t name, uint32_t arg,
                     restart_idle(controller);
                     return 1;
                 }
+                int committed = controller && motion.committed_controller == controller;
                 display(bar, ShuffleLabels, saved_shuffle, 0);
+                if (committed) {
+                    return_to_playback(controller);
+                    return 1;
+                }
             } else if (select && rv_setting_get_int(self, ShowRepeat) &&
                        begin_repeat(bar, controller)) {
                 return 1;

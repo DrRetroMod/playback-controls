@@ -17,11 +17,13 @@ Open **Settings → Playback Controls** to show or hide **Genius**, **Ratings**,
 
 **For quick access to Repeat**, leave only **Show Repeat** on. One press from the scrubber then takes you straight to Repeat.
 
-Holding the centre button still opens the usual menu. Scrubbing, lyrics and chapter artwork work as before. Genius appears only on supported tracks. Tracks without a Shuffle strip also skip Repeat.
+Apple decides when Chapter Art and Extra Info appear. If you change Shuffle, pressing the centre button after Repeat returns to playback.
+
+Holding the centre button still opens the usual menu. Scrubbing works as before. Genius appears only on supported tracks. Tracks without a Shuffle strip also skip Repeat.
 
 ## Install
 
-**v0.4.1 alpha** is designed for the 7th-generation iPod classic running RepriseOS 0.5.3 on Apple firmware 2.0.5.
+**v0.5.1 alpha** is designed for the 7th-generation iPod classic running RepriseOS 0.5.3 on Apple firmware 2.0.5.
 
 1. Open [Build and test](https://github.com/DrRetroMod/playback-controls/actions/workflows/build.yml) and select the latest successful run on `main`. Under **Artifacts**, download and unzip `playback-controls`.
 2. Copy `playback-controls.rvx` to `/Reprise/Extensions/` on the iPod. Eject and restart it.

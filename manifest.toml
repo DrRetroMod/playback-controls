@@ -1,7 +1,7 @@
 id = "playback-controls"
 name = "Playback Controls"
 description = "Show or hide Genius, Ratings, Shuffle and the new Repeat control in Now Playing."
-version = "0.4.1"
+version = "0.5.1"
 author = "Dr.RetroMod"
 repository = "https://github.com/DrRetroMod/playback-controls"
 license = "GPL-3.0-only"

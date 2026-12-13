@@ -9,6 +9,10 @@ root = Path(__file__).resolve().parents[1]
 src = (root / "main.c").read_text()
 assert "RV_SCREEN_DIALOG" not in src and "RV_MENU_NOW_PLAYING_CONTEXT" not in src
 manifest = tomllib.loads((root / "manifest.toml").read_text())
+assert [s["name"] for s in manifest["site"]] == [
+    "after_scrub", "skip_slider", "slider_ready", "draw_slider"
+]
+assert "GotoChapterArt" not in src and "GotoExtraInfo" not in src
 icon = next(a for a in manifest["asset"] if a["name"] == "settings-playback-controls")
 assert icon["kind"] == "icon" and f'RV_BITMAP("{icon["name"]}")' in src
 png = (root / icon["file"]).read_bytes()
@@ -148,13 +152,15 @@ static void *Object_GetInterface(void *v,unsigned id){
     assert(id==Interface_OptionBar);return other?NULL:v;
 }
 static void restart_idle(uint32_t c){assert(c);}
-static void finish_shuffle(uint32_t c){assert(c);commits++;}
+static int changed, returned;
+static int finish_shuffle(uint32_t c){assert(c);commits++;return changed;}
+static void return_to_playback(uint32_t c){assert(c==1);returned++;}
 static void BitmapView_InvalidateBitmap(void *icon){assert(icon==iconbuf);}
 static void OptionBarView_SetSelected(void *b,unsigned i){
     assert(i<3);
     if(timer.active && LABEL(b,0)==RepeatLabels){
         int left=RV_FIELD(b,View_bounds+4,int32_t);
-        assert(left==366 || left==297);
+        assert(left==382 || left==297);
         assert(RV_FIELD(b,View_constraints+20,int32_t)==left);
     }
     INDEX(b)=i;
@@ -218,6 +224,12 @@ static void check_settings(void){
         const char *wheel="HandleWheelGenius";
         action(1,(uintptr_t)wheel,0,NULL);
         assert(last_arg==(uintptr_t)wheel);
+        const char *stock[]={"HandleSelectChapterArt","HandleSelectExtraInfo"};
+        for(int i=0;i<2;i++){
+            int before=forwarded;
+            action(1,(uintptr_t)stock[i],0,NULL);
+            assert(!dispatched && forwarded==before+1 && last_arg==(uintptr_t)stock[i]);
+        }
     }
 }
 static void check_alignment(int inset, int w, int h){
@@ -270,10 +282,16 @@ int main(void){
         if(s)action(1,select,0,NULL);
         assert(commits==(s&&r));
         if(!r){assert(matches(barbuf,ShuffleLabels)&&!timer.active);continue;}
-        assert(BOUNDS(barbuf).left==(s?366:62));
+        assert(BOUNDS(barbuf).left==(s?382:62));
+        if(s){
+            /* The outgoing copy and icon start at the exact stock coordinates. */
+            assert(BOUNDS(barbuf).left-320==62 && BOUNDS(iconbuf).left==12);
+            tick(0);
+            assert(BOUNDS(barbuf).left-320==62 && BOUNDS(iconbuf).left==12);
+        }
         check_slide(old);
         if(!s)check_alignment(15,18,12);
-        int previous=BOUNDS(barbuf).left, last_distance=26, steps=0;
+        int previous=BOUNDS(barbuf).left, last_distance=28, steps=0;
         uint32_t start=now;
         while(timer.active){
             int before=paints;
@@ -286,7 +304,7 @@ int main(void){
             if(!motion.shuffle_icon)check_alignment(15,18,12);
             assert(RV_FIELD(barbuf,View_constraints+20,int32_t)==b.left);
             if(timer.active)assert(b.left>62);
-            if(now-start==120000)assert(b.left==132);
+            if(now-start==120000)assert(b.left==135);
             if(now-start==220000)assert(b.left==63 && timer.active);
             previous=b.left;
             last_distance=distance;
@@ -309,11 +327,31 @@ int main(void){
         action(1,(uintptr_t)"HandleMenuKey",0,NULL);
         assert(forwarded==before+1 && !timer.active);
         action(1,select,0,NULL);
+        assert(!returned && forwarded==before+2 && last_arg==select);
         assert(matches(barbuf,ShuffleLabels)&&INDEX(barbuf)==sh);
         assert(BOUNDS(iconbuf).top==2 && BOUNDS(iconbuf).left==12);
         assert(!memcmp((char*)iconbuf+View_constraints,shuffle_edges,sizeof shuffle_edges));
         assert(RV_FIELD(iconbuf,0x44,uint32_t)==ShuffleImage);
     }
+    }
+    /* Apple's commit flag is consumed once, when the shared bar becomes
+     * Repeat. Do not let a second check reopen the normal fallback pages. */
+    for(int timeout=0;timeout<2;timeout++){
+        changed=1;returned=0;
+        display(barbuf,ShuffleLabels,1,0);
+        action(1,select,0,NULL);
+        assert(matches(barbuf,RepeatLabels) && !returned);
+        changed=0;
+        if(timeout){
+            result=1;
+            slider_ready((uintptr_t)barbuf,NULL);
+            assert(matches(barbuf,ShuffleLabels) && !motion.committed_controller);
+            action(1,select,0,NULL);
+        }
+        int count=forwarded;
+        action(1,select,0,NULL);
+        assert(returned==!timeout && forwarded==count+timeout);
+        assert(!motion.committed_controller && matches(barbuf,ShuffleLabels));
     }
     /* A 15 ms refresh reaches the final pixel at 225 ms. */
     display(barbuf,ShuffleLabels,1,0);
@@ -323,18 +361,18 @@ int main(void){
     tick(15000);
     assert(!timer.active && BOUNDS(barbuf).left==62);
     assert(!memcmp((char*)barbuf+View_constraints,bar_edges,sizeof bar_edges));
-    /* The first movement is on Select, then at least six more updates.
+    /* The first movement is on the timer, with at least six updates.
      * A stalled first callback should not cause the second to snap home. */
     for(int stall=0;stall<2;stall++){
         display(barbuf,ShuffleLabels,1,0);
         display(barbuf,RepeatLabels,2,1);
         int prior=BOUNDS(barbuf).left;
-        assert(prior==366 && BOUNDS(iconbuf).left==-4);
+        assert(prior==382 && BOUNDS(iconbuf).left==12);
         for(int n=0;n<6;n++){
             tick(stall && !n ? 310000 : 45000);
             assert(timer.active==(n<5));
             int left=BOUNDS(barbuf).left;
-            assert(left<prior && prior-left<=97);
+            assert(left<prior && prior-left<=102);
             assert(RV_FIELD(barbuf,View_constraints+20,int32_t)==left);
             check_alignment(15,18,12);
             prior=left;
@@ -372,7 +410,7 @@ int main(void){
     assert(paints==before);
     tick(15000);
     tick(195000);
-    assert(timer.active && motion.paired && BOUNDS(barbuf).left==238);
+    assert(timer.active && motion.paired && BOUNDS(barbuf).left==247);
     check_alignment(15,18,12);
     fail_timer=0;
     display(barbuf,ShuffleLabels,0,0);
