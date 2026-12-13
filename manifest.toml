@@ -1,7 +1,7 @@
 id = "playback-controls"
 name = "Playback Controls"
-description = "Choose which Shuffle and Repeat controls appear on Now Playing."
-version = "0.3.4"
+description = "Choose whether Genius, Ratings, Shuffle and Repeat appear on Now Playing."
+version = "0.4.1"
 author = "Dr.RetroMod"
 repository = "https://github.com/DrRetroMod/playback-controls"
 license = "GPL-3.0-only"
@@ -13,13 +13,26 @@ category = "media"
 name = "main"
 trigger = "always"
 
-# HandleSelectRating sends GotoShuffleLayout here on music tracks.
+[[asset]]
+name = "settings-playback-controls"
+file = "assets/settings-playback-controls.png"
+kind = "icon"
+
+# HandleSelectScrub has chosen the next layout for the current track.
 [[site]]
-name = "enter_shuffle"
-address = 0x0821426c
-expected = 0xebffe5ec
+name = "after_scrub"
+address = 0x08213dbc
+expected = 0xebffe718
 kind = "call"
 argc = 2
+
+# HandleSelectRating checks whether to bypass the Shuffle strip.
+[[site]]
+name = "skip_slider"
+address = 0x082141b0
+expected = 0xebfe5dd6
+kind = "call"
+argc = 1
 
 # Read of the initial selection after Apple sets the bar up.
 [[site]]
@@ -28,3 +41,11 @@ address = 0x082142cc
 expected = 0xebff30eb
 kind = "call"
 argc = 1
+
+# OptionBarView + View_draw_clipped_method, before per-child clipping.
+[[site]]
+name = "draw_slider"
+address = 0x08997a34
+expected = 0x08265388
+kind = "vtable"
+argc = 3

@@ -1,25 +1,36 @@
 # Playback Controls
 
-Change Repeat directly from Now Playing on a seventh-generation iPod classic running [RepriseOS](https://github.com/RepriseOS/repriseos). The extension reuses the Shuffle strip at the bottom of the screen so the album art and track details stay visible.
+Choose which controls appear when you press the centre button in Now Playing on a seventh-generation iPod classic running [RepriseOS](https://github.com/RepriseOS/repriseos). Repeat uses the same strip as Shuffle at the bottom of the screen, keeping the album art and track details visible.
 
-**v0.3.4 is an alpha build** targeting RepriseOS 0.5.3, RVX API 2.6 and the Apple 2.0.5 firmware layout. The updated animation and icon placement have passed simulated tests and still need testing on an iPod.
+**v0.4.1 is an alpha build** targeting RepriseOS 0.5.3, RVX API 2.6 and the Apple 2.0.5 firmware layout. The Settings icon and revised timing still need testing on an iPod.
 
-## Use it
+## Choose your controls
+
+Open **Settings → Playback Controls**. Look for the play symbol inside two repeat arrows in the preview pane. Each switch defaults to on. Upgrading keeps your existing choices.
+
+| Switch | What turning it off does |
+| --- | --- |
+| Show Genius | Skips the Genius start control. |
+| Show Ratings | Skips the star rating control. |
+| Show Shuffle | Skips the Shuffle strip and leaves the current shuffle mode alone. |
+| Show Repeat | Skips the Repeat strip and leaves the current repeat mode alone. |
+
+For a short route to Repeat, turn off Genius, Ratings and Shuffle. On a song with Shuffle support, the next press after the scrubber takes you straight to Repeat. Apple still decides whether a track offers Genius, chapter artwork or lyrics. Tracks without Apple's Shuffle layout skip both strips.
+
+## Use Shuffle and Repeat
 
 1. Play a song and tap the centre button until the Shuffle strip appears.
 2. Turn the wheel to pick **Off**, **Songs** or **Albums**.
-3. Tap the centre button again. The Repeat strip slides in from the right with a target duration of 270 ms. Late UI updates extend the slide to avoid skipping intermediate positions. The Classic Repeat icon is vertically centred and anchored 10 pixels left of the slider frame, like Shuffle. The visible gap can vary because Apple centres the labels within that frame.
+3. Tap the centre button again. Shuffle slides left with your selection still visible as Repeat enters from the right. The slide targets 230 ms and can take longer if screen updates run late.
 4. Turn the wheel to choose **Off**, **One** or **All**. Tap the centre button to continue.
 
-Under **Settings → Playback Controls**, Show Shuffle and Show Repeat are both on by default. Hide Shuffle to go straight to Repeat. Hiding a control leaves its playback setting unchanged. Holding the centre button opens the usual context menu.
-
-Tracks that lack Apple's Shuffle layout skip both strips.
+MENU still goes back. Holding the centre button opens the usual context menu.
 
 ## Install or remove
 
 Get `playback-controls.rvx` from a [release](https://github.com/DrRetroMod/playback-controls/releases) when available, or build it below. Use the RepriseOS Installer extension manager to install the file, eject the iPod, then reload extensions or restart. To remove it, uninstall Playback Controls through the same manager.
 
-If the Settings entry is missing, check **Settings → Extensions** for loading errors. Playback Controls uses two of the shared raw hook sites. A conflict or a full hook pool can prevent it from loading.
+If the Settings entry is missing, check **Settings → Extensions** for loading errors. Playback Controls uses four of the eight shared raw hook sites. A conflict or a full hook pool can prevent it from loading.
 
 ## Build from source
 
@@ -38,7 +49,9 @@ Run `python3 tests/run.py` for host tests without the SDK. With the SDK configur
 
 ## Device testing
 
-Compare the slide direction and timing with the other Now Playing controls. Check that changing Repeat preserves Shuffle, that the icon and highlight update as the wheel turns, and that idle timeout restores the correct strip on the next visit. Try One at a track boundary and All at the end of a playlist. When reporting a problem, include the firmware version, both visibility settings and the steps to reproduce it.
+Try hiding each control individually, then hide all four. Check that a single press skips consecutive hidden controls and that scrubbing still works. Test songs with and without Genius support and lyrics.
+
+With both strips enabled, check that Shuffle moves out as Repeat moves in, including after changing Shuffle. Compare the timing with the other Now Playing controls. The Repeat icon should stay vertically centred with a 12-pixel gap from the visible track. Check that another press during the slide or an idle timeout restores Shuffle correctly. Try One at a track boundary and All at the end of a playlist. When reporting a problem, include the firmware version, the four visibility settings and the steps to reproduce it.
 
 ## License
 

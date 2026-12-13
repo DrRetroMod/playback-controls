@@ -30,12 +30,17 @@ static void choose(uint32_t index)
     }
 }
 
-enum { ShowShuffle = 1, ShowRepeat };
+/* Keep the original keys so upgrades preserve both strip settings. */
+enum { ShowShuffle = 1, ShowRepeat, ShowGenius, ShowRatings };
 static const struct rv_setting settings[] = {
     RV_SETTING_BOOL(ShowShuffle, "Show Shuffle", 1),
     RV_SETTING_BOOL(ShowRepeat, "Show Repeat", 1),
+    RV_SETTING_BOOL(ShowGenius, "Show Genius", 1),
+    RV_SETTING_BOOL(ShowRatings, "Show Ratings", 1),
 };
 static const struct rv_row rows[] = {
+    RV_ROW_SETTING("Show Genius", ShowGenius),
+    RV_ROW_SETTING("Show Ratings", ShowRatings),
     RV_ROW_SETTING("Show Shuffle", ShowShuffle),
     RV_ROW_SETTING("Show Repeat", ShowRepeat),
 };
@@ -44,7 +49,8 @@ static const struct rv_screen screens[] = {
 };
 static const struct rv_menu_entry entries[] = {
     RV_MENU_ENTRY(RV_MENU_SETTINGS, RV_SETTINGS_REPEAT,
-                  RV_ROW_PUSH("Playback Controls", "controls")),
+                  RV_ROW_PUSH("Playback Controls", "controls"),
+                  .pane = RV_PANE(.bitmap = RV_BITMAP("settings-playback-controls"))),
 };
 
 /* OSOS 2.0.5, ShuffleSlider template. Keep the resource model so that
@@ -104,146 +110,356 @@ static void *strip_view(void *bar)
     return child && Object_GetInterface(child, Interface_OptionBar) == bar ? strip : NULL;
 }
 
-/* Keep both children in the visible template. View_SetBounds invalidates
- * the union of the old and new bounds on each UI task update. */
-enum { DurationUs = 270000, Gap = 10, FrameMs = 15, MaxStepUs = DurationUs / 12 };
+/* Move on the Select redraw itself. At low refresh rates six more
+ * updates finish the slide without losing the first visible step. */
+enum { DurationUs = 230000, FrameMs = 10, MaxStepUs = 40000,
+       ScreenWidth = 320, FirstStep = 16 };
+enum { IconGap = 12, TrackHeight = 27, OptionBarContext = 0xd8 };
+enum { OptionBarVtable = 0x089979c4, OptionBarAnimating = 0x1ac };
 typedef struct { int32_t top, left, bottom, right; } Rect;
 #define BOUNDS(v) RV_FIELD(v, View_bounds, Rect)
 
 static struct {
     void *bar, *icon; /* identity checks only, never dereference cached views */
     Rect original_bar, original_icon;
-    int width, height;
-    int travel;
+    Rect target_icon;
+    int32_t original_edges[12];
+    int32_t bar_edges[12];
+    int anchored, track_bar;
+    int paired, shuffle_icon;
+    unsigned shuffle_index;
+    int inset, travel;
     uint32_t last, elapsed;
     struct rv_timer *timer;
 } motion;
 
+/* Match OptionBarView_Draw (0x081e0724..0x081e086c) before its first
+ * repaint. The cached widths may still describe Songs and Albums. */
+static int track_inset(void *bar, int width)
+{
+    int total = 0;
+    for (unsigned i = 0; i < ModeCount; i++) {
+        unsigned segment = OptionBarView_segments + i * OptionBarSegment_bytes;
+        void *model = RV_FIELD(bar, segment + OptionBarSegment_model, void *);
+        const char *text = model ? ResourceService_GetResource(
+            model, Resource_String, RepeatLabels + i) : NULL;
+        if (!text)
+            return 0;
+        int pixels = GraphicsContext_MeasureUtf8((uint8_t *)bar + OptionBarContext, text);
+        if (pixels < 0 || pixels > width - total)
+            return 0;
+        total += pixels;
+    }
+    int padding = (width - total) / ModeCount;
+    if (padding < 2)
+        return 0;
+    if (padding > 32)
+        padding = 32;
+    return (width - total - ModeCount * padding) / 2;
+}
+
+static void align_icon(void *bar, void *icon)
+{
+    BitmapView_LoadBitmap(icon);
+    void *ctx = RV_FIELD(icon, BitmapView_context, void *);
+    void *bitmap = ctx ? RV_FIELD(ctx, GraphicsContext_bitmap, void *) : NULL;
+    if (!bitmap)
+        return;
+    Rect image = RV_FIELD(bitmap, Bitmap_bounds, Rect);
+    int w = image.right - image.left, h = image.bottom - image.top;
+    if (w <= 0 || w > 64 || h <= 0 || h > 64)
+        return;
+
+    Rect b = motion.original_bar;
+    int32_t content[4];
+    View_GetLocalContentRect(bar, content);
+    /* The Now Playing well and thumb both paint a 27px cap from the
+     * content origin. The context accounts for the view's border. */
+    int border = (b.bottom - b.top - (content[2] - content[0])) / 2;
+    int top = b.top + border + (TrackHeight - h) / 2;
+    int right = b.left + motion.inset - IconGap;
+    motion.target_icon = (Rect){top, right - w, top + h, right};
+
+    /* Keep the same offsets when OSOS resolves the template again.
+     * Runtime edges are top, left, bottom, right, each (id, rule, value).
+     * Only replace the known ShuffleSlider links and bitmap dimensions. */
+    int32_t edges[12];
+    memcpy(edges, motion.original_edges, sizeof edges);
+    if (edges[0] == Slider && (uint32_t)edges[1] == 0x80000110u &&
+        edges[9] == Slider && (uint32_t)edges[10] == 0x80000210u &&
+        (uint32_t)edges[4] == 0x80000024u && (uint32_t)edges[7] == 0x80000028u) {
+        edges[2] = top - b.top;
+        edges[5] = w;
+        edges[8] = h;
+        edges[11] = right - b.left;
+        View_SetEdgeConstraints(icon, edges, 0);
+        motion.anchored = 1;
+    }
+}
+
 static void place(void *view, Rect rect)
 {
     int32_t bounds[] = {rect.top, rect.left, rect.bottom, rect.right};
-    View_SetBounds(view, bounds, 1);
+    /* OSOS 2.0.5 compares the assigned bounds with the requested ones at
+     * 0x08265ba4. When they match, even invalidate=1 skips repainting.
+     * Dirty both footprints, on the child's own window, including on exit. */
+    const int32_t *live = (const int32_t *)((uint8_t *)view + View_bounds);
+    View_InvalidateRect(view, live);
+    View_SetBounds(view, bounds, 0);
+    View_InvalidateRect(view, live);
 }
 
-static void restore(void *bar, void *icon)
+static Rect shifted(Rect r, int offset)
+{
+    r.left += offset;
+    r.right += offset;
+    return r;
+}
+
+/* The template calls every visible child's clipped draw, even if its
+ * bounds are still off the right edge. Draw the outgoing bar one screen
+ * to the left before Apple clips the incoming bar. Borrow the live
+ * resources for this draw only. Keep the width and thumb calculations
+ * separate from Repeat, and never start a second highlight animation. */
+static uint32_t draw_slider(uint32_t address, uint32_t argument, uint32_t clip,
+                            const void *next)
+{
+    void *bar = (void *)address;
+    if (motion.timer && motion.paired && bar == motion.bar &&
+        BOUNDS(bar).right > ScreenWidth && matches(bar, RepeatLabels)) {
+        static uint32_t outgoing[OptionBarView_selected_label_color / 4 + 1];
+        memcpy(outgoing, bar, sizeof outgoing);
+        BOUNDS(outgoing) = shifted(BOUNDS(bar), -ScreenWidth);
+        for (unsigned i = 0; i < ModeCount; i++)
+            LABEL(outgoing,i) = ShuffleLabels + i;
+        INDEX(outgoing) = motion.shuffle_index;
+        RV_FIELD(outgoing, OptionBarView_selection_dirty, uint8_t) = 1;
+        RV_FIELD(outgoing, OptionBarAnimating, uint8_t) = 0;
+        View_DrawClipped(outgoing, (void *)argument, (const int32_t *)clip);
+    }
+    return rv_hook_next(next, address, argument, clip, 0, 0, 0);
+}
+
+static Rect enclosing(Rect a, Rect b)
+{
+    return (Rect){a.top < b.top ? a.top : b.top,
+                  a.left < b.left ? a.left : b.left,
+                  a.bottom > b.bottom ? a.bottom : b.bottom,
+                  a.right > b.right ? a.right : b.right};
+}
+
+static void *shared_parent(void *bar, void *icon)
+{
+    void *parent = RV_FIELD(bar, View_parent, void *);
+    if (!icon || !parent || parent != RV_FIELD(icon, View_parent, void *) ||
+        RV_FIELD(bar, View_window, uint32_t) || RV_FIELD(icon, View_window, uint32_t))
+        return NULL;
+    return parent;
+}
+
+/* The two children normally share a window. Move both before requesting
+ * a single repaint of the old and new footprints. A child clips a dirty
+ * rect to its own bounds, so submit the combined rect through the parent. */
+static void move_strip(void *bar, Rect b, void *icon, Rect i)
+{
+    void *parent = shared_parent(bar, icon);
+    if (parent) {
+        Rect dirty = enclosing(enclosing(BOUNDS(bar), b), enclosing(BOUNDS(icon), i));
+        /* Include the previous and next Shuffle footprints until the
+         * last bit of its right cap has cleared the left edge. */
+        if (motion.paired && BOUNDS(bar).right > ScreenWidth && dirty.left > 0)
+            dirty.left = 0;
+        View_SetBounds(bar, (int32_t[]){b.top, b.left, b.bottom, b.right}, 0);
+        View_SetBounds(icon, (int32_t[]){i.top, i.left, i.bottom, i.right}, 0);
+        View_InvalidateRect(parent, (int32_t[]){dirty.top, dirty.left, dirty.bottom, dirty.right});
+    } else {
+        place(bar, b);
+        if (icon)
+            place(icon, i);
+    }
+}
+
+static void stop_timer(void)
 {
     if (motion.timer)
         rv_timer_stop(self, motion.timer);
     motion.timer = NULL;
+}
+
+static void restore(void *bar, void *icon)
+{
+    stop_timer();
     if (bar && bar == motion.bar) {
-        place(bar, motion.original_bar);
-        if (icon && icon == motion.icon)
-            place(icon, motion.original_icon);
+        if (motion.track_bar)
+            View_SetEdgeConstraints(bar, motion.bar_edges, 0);
+        if (icon != motion.icon)
+            icon = NULL;
+        if (icon && motion.anchored)
+            View_SetEdgeConstraints(icon, motion.original_edges, 0);
+        move_strip(bar, motion.original_bar, icon, motion.original_icon);
     }
+    motion.anchored = motion.track_bar = 0;
+    motion.paired = motion.shuffle_icon = 0;
     motion.bar = motion.icon = NULL;
+}
+
+static void set_image(void *icon, uint32_t target)
+{
+    uint32_t *image = &RV_FIELD(icon, View_property, uint32_t);
+    if (*image != target) {
+        *image = target;
+        BitmapView_InvalidateBitmap(icon);
+    }
 }
 
 static void position(void *bar, void *icon, int offset)
 {
-    Rect b = motion.original_bar;
-    b.left += offset;
-    b.right += offset;
-    place(bar, b);
-    if (!icon || icon != motion.icon)
-        return;
-
-    /* ShuffleSlider_Icon_View is anchored to the option view's left
-     * edge, independent of label widths. Centre the smaller Repeat glyph
-     * within the bar instead of reusing the 19px Shuffle glyph's top. */
-    int right = b.left - Gap;
-    int top = b.top + (b.bottom - b.top - motion.height) / 2;
-    place(icon, (Rect){top, right - motion.width, top + motion.height, right});
+    if (icon != motion.icon)
+        icon = NULL;
+    /* The two icons share a bitmap view. Keep the Shuffle image with
+     * its bar until it leaves the display, then reuse it for Repeat. */
+    if (motion.shuffle_icon && icon && motion.original_icon.right + offset <= ScreenWidth) {
+        motion.shuffle_icon = 0;
+        motion.target_icon = motion.original_icon;
+        View_SetEdgeConstraints(icon, motion.original_edges, 0);
+        set_image(icon, RepeatImage);
+        align_icon(bar, icon);
+    }
+    /* View_UpdatePendingBounds can reapply the template between ticks.
+     * Keep its parent-relative left edge at the moving position too. */
+    if (motion.track_bar) {
+        int32_t edges[12];
+        memcpy(edges, motion.bar_edges, sizeof edges);
+        edges[5] += offset;
+        View_SetEdgeConstraints(bar, edges, 0);
+        if (!offset)
+            motion.track_bar = 0;
+    }
+    move_strip(bar, shifted(motion.original_bar, offset),
+               icon, shifted(motion.target_icon, offset));
 }
 
 static void frame(void *arg)
 {
     (void)arg;
-    motion.timer = NULL;
-    void *bar = slider();
-    if (!bar || bar != motion.bar || !matches(bar, RepeatLabels))
+    if (!motion.timer)
         return;
-    void *strip = strip_view(bar);
-    void *icon = strip ? View_FindViewById(strip, Icon) : NULL;
-    if (!icon)
-        icon = find_view(Icon);
+    void *bar = slider();
+    if (!bar || bar != motion.bar || !matches(bar, RepeatLabels)) {
+        stop_timer();
+        return;
+    }
     uint32_t now;
     Clock_ReadMicroseconds(&now);
-    /* Time spent waiting for the UI task must not consume the whole slide.
-     * Keep at least 12 updates even when the first callback arrives late. */
-    uint32_t step = now - motion.last;
+    /* Bound the jump after a slow redraw without replaying missed ticks. */
+    uint32_t delta = now - motion.last;
     motion.last = now;
-    motion.elapsed += step > MaxStepUs ? MaxStepUs : step;
+    motion.elapsed += delta < MaxStepUs ? delta : MaxStepUs;
+
     int offset = 0;
     if (motion.elapsed < DurationUs) {
-        motion.timer = rv_timer_start(self, FrameMs, 0, frame, NULL);
-        if (motion.timer) {
-            /* Q8 progress. Blend linear and smoothstep to keep both the
-             * entrance and the last half of the movement visible. */
-            uint32_t t = (motion.elapsed * 3977u) >> 22;
-            uint32_t smooth = (t * t * (768u - 2u * t) + 32768u) >> 16;
-            offset = (motion.travel * (512u - t - smooth) + 256u) >> 9;
+        /* Match UI_SlideLayerIn's quadratic ease-out (OSOS 2.0.5,
+         * 0x0815d2e4, exponent 2 at 0x082a5e98). */
+        uint32_t left = ((DurationUs - motion.elapsed) * 1024u + DurationUs / 2) / DurationUs;
+        offset = (motion.travel * left * left + (1u << 19)) >> 20;
+    }
+    /* Finish as soon as the curve reaches the final display pixel. */
+    if (!offset)
+        stop_timer();
+    else if (BOUNDS(bar).left == motion.original_bar.left + offset)
+        return;
+    void *icon = NULL;
+    if (motion.icon) {
+        void *parent = RV_FIELD(bar, View_parent, void *);
+        icon = parent ? View_FindViewById(parent, Icon) : NULL;
+        if (icon != motion.icon) {
+            void *strip = strip_view(bar);
+            icon = strip ? View_FindViewById(strip, Icon) : NULL;
+            if (!icon)
+                icon = find_view(Icon);
         }
     }
     position(bar, icon, offset);
 }
 
-static void start_motion(void *bar, void *icon, int animate)
+static void prepare_repeat(void *bar, void *icon, int animate)
 {
     Rect b = BOUNDS(bar);
     if (b.right <= b.left || b.bottom <= b.top)
         return;
     motion.bar = bar;
     motion.original_bar = b;
-    if (icon && RV_FIELD(icon, View_property, uint32_t) == RepeatImage) {
-        BitmapView_LoadBitmap(icon);
-        void *ctx = RV_FIELD(icon, BitmapView_context, void *);
-        void *bitmap = ctx ? RV_FIELD(ctx, 0x1c, void *) : NULL;
-        if (bitmap) {
-            Rect image = RV_FIELD(bitmap, Bitmap_bounds, Rect);
-            int w = image.right - image.left, h = image.bottom - image.top;
-            if (w > 0 && w <= 64 && h > 0 && h <= 64) {
-                motion.width = w;
-                motion.height = h;
-                motion.icon = icon;
-            }
-        }
+    motion.inset = track_inset(bar, b.right - b.left);
+    if (icon) {
+        motion.icon = icon;
+        motion.target_icon = motion.original_icon = BOUNDS(icon);
+        memcpy(motion.original_edges, (uint8_t *)icon + View_constraints,
+               sizeof motion.original_edges);
     }
-    /* Start with the leading edge already on screen. A full 320-pixel
-     * displacement wastes the first part of the slide outside the LCD. */
-    motion.travel = b.left > 0 && b.left < 300 ? 312 - b.left : 256;
-    Clock_ReadMicroseconds(&motion.last);
+
     /* Apple slides the template itself when Shuffle is hidden. */
-    motion.elapsed = 0;
-    if (animate)
-        motion.timer = rv_timer_start(self, FrameMs, 0, frame, NULL);
-    position(bar, icon, animate && motion.timer ? motion.travel : 0);
+    if (!animate)
+        return;
+    motion.timer = rv_timer_start(self, FrameMs, 1, frame, NULL);
+    if (!motion.timer)
+        return;
+    /* ShuffleSlider has a parent-relative left and a fixed width. */
+    int32_t *edges = motion.bar_edges;
+    memcpy(edges, (uint8_t *)bar + View_constraints, sizeof motion.bar_edges);
+    motion.track_bar = edges[3] == 0 && (uint32_t)edges[4] == 0x80000002u &&
+                       (uint32_t)edges[10] == 0x80000004u && edges[11] == b.right - b.left;
+    if (motion.track_bar && shared_parent(bar, icon) &&
+        RV_FIELD(bar, 0, uint32_t) == OptionBarVtable &&
+        matches(bar, ShuffleLabels) && INDEX(bar) < ModeCount &&
+        motion.original_edges[9] == Slider &&
+        (uint32_t)motion.original_edges[10] == 0x80000210u) {
+        motion.paired = motion.shuffle_icon = 1;
+        motion.shuffle_index = INDEX(bar);
+        motion.travel = ScreenWidth - FirstStep;
+        motion.target_icon = shifted(motion.original_icon, -ScreenWidth);
+        int32_t links[12];
+        memcpy(links, motion.original_edges, sizeof links);
+        links[11] -= ScreenWidth;
+        View_SetEdgeConstraints(icon, links, 0);
+        motion.anchored = 1;
+    } else {
+        /* Unknown templates retain the single-strip entrance. */
+        int edge = b.left + motion.inset;
+        motion.travel = edge > 0 && edge < 300 ? 312 - edge : 256;
+    }
+    position(bar, icon, motion.travel);
 }
 
 static void display(void *bar, uint32_t base, uint32_t index, int animate)
 {
-    for (unsigned i = 0; i < ModeCount; i++)
-        LABEL(bar,i) = base + i;
     void *strip = strip_view(bar);
     void *icon = strip ? View_FindViewById(strip, Icon) : NULL;
     if (!icon)
         icon = find_view(Icon);
     restore(bar, icon);
-    if (icon && base == RepeatLabels)
-        motion.original_icon = BOUNDS(icon);
     if (icon) {
-        /* BitmapView_LoadBitmap accepts both Draw and BMap resources. */
         uint32_t type = RV_FIELD(icon, 0x40, uint32_t);
-        uint32_t *image = &RV_FIELD(icon, View_property, uint32_t);
-        uint32_t target = base == RepeatLabels ? RepeatImage : ShuffleImage;
-        if ((type == Resource_BMap || type == Resource_Draw) &&
-            (*image == ShuffleImage || *image == RepeatImage) && *image != target) {
-            *image = target;
-            BitmapView_InvalidateBitmap(icon);
+        uint32_t image = RV_FIELD(icon, View_property, uint32_t);
+        if ((type != Resource_BMap && type != Resource_Draw) ||
+            (image != ShuffleImage && image != RepeatImage))
+            icon = NULL;
+    }
+    if (base == RepeatLabels)
+        prepare_repeat(bar, icon, animate);
+    for (unsigned i = 0; i < ModeCount; i++)
+        LABEL(bar,i) = base + i;
+    if (icon && !motion.shuffle_icon) {
+        set_image(icon, base == RepeatLabels ? RepeatImage : ShuffleImage);
+        if (icon == motion.icon) {
+            align_icon(bar, icon);
+            place(icon, shifted(motion.target_icon, motion.timer ? motion.travel : 0));
         }
     }
     OptionBarView_SetSelected(bar, index);
-    if (base == RepeatLabels)
-        start_motion(bar, icon, animate);
+    if (motion.timer) {
+        motion.elapsed = 0;
+        Clock_ReadMicroseconds(&motion.last);
+    }
 }
 
 static unsigned saved_shuffle;
@@ -268,10 +484,33 @@ static int begin_repeat(void *bar, uint32_t controller)
     return 1;
 }
 
+/* Apple decides whether a track offers Genius before requesting the
+ * next layout. At this call the event is a CppString. Skip hidden pages
+ * before they draw, using the same Select handlers as a visible page. */
+static uint32_t after_scrub(uint32_t controller, const char *const *event,
+                            const void *next)
+{
+    const char *layout = event ? *event : NULL;
+    if (layout && !strcmp(layout, "GotoGeniusLayout") &&
+        !rv_setting_get_int(self, ShowGenius)) {
+        const char *advance = rv_setting_get_int(self, ShowRatings)
+            ? "HandleSelectGenius" : "HandleSelectRating";
+        return NowPlaying_DispatchAction((void *)controller, advance, 0);
+    }
+    if (layout && !strcmp(layout, "GotoRatingLayout") &&
+        !rv_setting_get_int(self, ShowRatings))
+        return NowPlaying_DispatchAction((void *)controller, "HandleSelectRating", 0);
+    return rv_hook_next(next, controller, (uintptr_t)event, 0, 0, 0, 0);
+}
+
 static uint32_t action(uint32_t controller, uint32_t name, uint32_t arg,
                        const void *next)
 {
     if (name && arg != ActionSupportQuery) {
+        /* Select on a visible Genius page normally opens Ratings. */
+        if (!strcmp((const char *)name, "HandleSelectGenius") &&
+            !rv_setting_get_int(self, ShowRatings))
+            name = (uintptr_t)"HandleSelectRating";
         int select = !strcmp((const char *)name, "HandleSelectShuffleSlider");
         int wheel = !strcmp((const char *)name, "HandleWheelShuffleSlider");
         if (select || wheel) {
@@ -294,14 +533,13 @@ static uint32_t action(uint32_t controller, uint32_t name, uint32_t arg,
     return rv_hook_next(next, controller, name, arg, 0, 0, 0);
 }
 
-static uint32_t enter_shuffle(uint32_t controller, uint32_t event, const void *next)
+/* Use Apple's no-slider branch when both strips are hidden. This still
+ * lets the firmware offer chapter artwork or lyrics where available. */
+static uint32_t skip_slider(uint32_t model, const void *next)
 {
-    if (rv_setting_get_int(self, ShowShuffle) || rv_setting_get_int(self, ShowRepeat))
-        return rv_hook_next(next, controller, event, 0, 0, 0, 0);
-    typedef void (*reset_fn)(void *);
-    void *view = (void *)controller;
-    RV_METHOD(view, 0x138, reset_fn)(view);
-    return 1;
+    uint32_t skip = rv_hook_next(next, model, 0, 0, 0, 0, 0);
+    return skip || (!rv_setting_get_int(self, ShowShuffle) &&
+                    !rv_setting_get_int(self, ShowRepeat));
 }
 
 static uint32_t slider_ready(uint32_t address, const void *next)
@@ -319,8 +557,10 @@ static uint32_t slider_ready(uint32_t address, const void *next)
 static const struct rv_hook hooks[] = {
     RV_HOOK_FILTER(RV_SITE_NowPlaying_Action_slot, action),
     RV_HOOK_FILTER(RV_SITE_NowPlaying_SecondaryAction_slot, action),
-    RV_HOOK_FILTER(RV_RAW_SITE(0), enter_shuffle),
-    RV_HOOK_FILTER(RV_RAW_SITE(1), slider_ready),
+    RV_HOOK_FILTER(RV_RAW_SITE(0), after_scrub),
+    RV_HOOK_FILTER(RV_RAW_SITE(1), skip_slider),
+    RV_HOOK_FILTER(RV_RAW_SITE(2), slider_ready),
+    RV_HOOK_FILTER(RV_RAW_SITE(3), draw_slider),
 };
 static void unload(void)
 {
