@@ -1,0 +1,11 @@
+author_handle = "DrRetroMod"
+models = ["iPod classic (7th generation)"]
+details = "Press the centre button in Now Playing to reach Repeat after Shuffle. Turn the Click Wheel to choose Off, One or All. In Settings > Playback Controls, choose whether Genius, Ratings, Shuffle and Repeat appear. Hiding Shuffle or Repeat leaves the current playback mode unchanged."
+
+[[screenshots]]
+file = "screenshots/shuffle.png"
+alt = "Now Playing with Shuffle set to Songs."
+
+[[screenshots]]
+file = "screenshots/repeat.png"
+alt = "Now Playing with Repeat set to Off."
