@@ -1,58 +1,58 @@
 # Playback Controls
 
-Choose which controls appear when you press the centre button in Now Playing on a seventh-generation iPod classic running [RepriseOS](https://github.com/RepriseOS/repriseos). Repeat uses the same strip as Shuffle at the bottom of the screen, keeping the album art and track details visible.
+Change **Shuffle** and **Repeat** without leaving **Now Playing** on your iPod classic. This [RepriseOS](https://github.com/RepriseOS/repriseos) extension adds Repeat after Shuffle and lets you choose which controls the centre button shows.
 
-**v0.4.1 is an alpha build** targeting RepriseOS 0.5.3, RVX API 2.6 and the Apple 2.0.5 firmware layout. The Settings icon and revised timing still need testing on an iPod.
+| Shuffle | Repeat |
+| :---: | :---: |
+| ![Now Playing with Shuffle set to Songs](screenshots/shuffle.png) | ![Now Playing with Repeat set to Off](screenshots/repeat.png) |
+| Off · Songs · Albums | Off · One · All |
 
-## Choose your controls
+## Use the controls
 
-Open **Settings → Playback Controls**. Look for the play symbol inside two repeat arrows in the preview pane. Each switch defaults to on. Upgrading keeps your existing choices.
+Press the **centre button** to cycle through the controls at the bottom of the screen. Turn the **Click Wheel** to choose a setting. With both controls enabled, one press slides Shuffle out and Repeat in, keeping the album art and song details visible.
 
-| Switch | What turning it off does |
-| --- | --- |
-| Show Genius | Skips the Genius start control. |
-| Show Ratings | Skips the star rating control. |
-| Show Shuffle | Skips the Shuffle strip and leaves the current shuffle mode alone. |
-| Show Repeat | Skips the Repeat strip and leaves the current repeat mode alone. |
+## Choose what appears
 
-For a short route to Repeat, turn off Genius, Ratings and Shuffle. On a song with Shuffle support, the next press after the scrubber takes you straight to Repeat. Apple still decides whether a track offers Genius, chapter artwork or lyrics. Tracks without Apple's Shuffle layout skip both strips.
+Open **Settings → Playback Controls** to show or hide **Genius**, **Ratings**, **Shuffle** and **Repeat** individually. All four start on. Hiding Shuffle or Repeat leaves its current playback mode unchanged.
 
-## Use Shuffle and Repeat
+**For quick access to Repeat**, leave only **Show Repeat** on. One press from the scrubber then takes you straight to Repeat.
 
-1. Play a song and tap the centre button until the Shuffle strip appears.
-2. Turn the wheel to pick **Off**, **Songs** or **Albums**.
-3. Tap the centre button again. Shuffle slides left with your selection still visible as Repeat enters from the right. The slide targets 230 ms and can take longer if screen updates run late.
-4. Turn the wheel to choose **Off**, **One** or **All**. Tap the centre button to continue.
+Holding the centre button still opens the usual menu. Scrubbing, lyrics and chapter artwork work as before. Genius appears only on supported tracks. Tracks without a Shuffle strip also skip Repeat.
 
-MENU still goes back. Holding the centre button opens the usual context menu.
+## Install
 
-## Install or remove
+**v0.4.1 alpha** is designed for the 7th-generation iPod classic running RepriseOS 0.5.3 on Apple firmware 2.0.5.
 
-Get `playback-controls.rvx` from a [release](https://github.com/DrRetroMod/playback-controls/releases) when available, or build it below. Use the RepriseOS Installer extension manager to install the file, eject the iPod, then reload extensions or restart. To remove it, uninstall Playback Controls through the same manager.
+1. Open [Build and test](https://github.com/DrRetroMod/playback-controls/actions/workflows/build.yml) and select the latest successful run on `main`. Under **Artifacts**, download and unzip `playback-controls`.
+2. Copy `playback-controls.rvx` to `/Reprise/Extensions/` on the iPod. Eject and restart it.
+3. Open **Settings → Extensions → Media** and enable **Playback Controls**.
 
-If the Settings entry is missing, check **Settings → Extensions** for loading errors. Playback Controls uses four of the eight shared raw hook sites. A conflict or a full hook pool can prevent it from loading.
+To uninstall, use **Manage extensions** in RepriseOS Installer.
 
-## Build from source
+<details>
+<summary>Playback Controls is missing from Settings</summary>
 
-Use Python 3.11 or newer, GNU Make, a host C compiler and an ARM bare-metal GCC toolchain with binutils. Run these commands from the repository root with the toolchain on your PATH.
+Check **Settings → Extensions** for a loading error. Playback Controls uses four of the eight shared raw hook sites in RepriseOS. If another extension uses the same site or too few sites are free, Playback Controls cannot load.
+
+</details>
+
+<details>
+<summary>Build and test from source</summary>
+
+Use Python 3.11 or newer, GNU Make, a host C compiler and an ARM bare-metal GCC toolchain with binutils. Run these commands from the repository root.
 
 ```sh
 git clone --depth 1 --branch v0.5.3 --sparse https://github.com/RepriseOS/repriseos.git .sdk
 git -C .sdk sparse-checkout set rvx-sdk
 export SDK="$PWD/.sdk/rvx-sdk"
-make CROSS_COMPILE=arm-elf-eabi-
+make release CROSS_COMPILE=arm-none-eabi-
+(cd dist && shasum -a 256 -c SHA256SUMS)
 ```
 
-The output is `build/playback-controls.rvx`. For Arm GNU Toolchain, use `CROSS_COMPILE=arm-none-eabi-`. Set `PYTHON=python3.11` if needed. No Apple firmware files are required to build.
+Use `CROSS_COMPILE=arm-elf-eabi-` for the Rockbox toolchain. Set `PYTHON=python3.11` if needed. The build targets RVX API 2.6 and writes `dist/playback-controls.rvx`. No Apple firmware files are needed.
 
-Run `python3 tests/run.py` for host tests without the SDK. With the SDK configured, `make release` builds the package, runs the tests and writes the RVX and SHA-256 checksum to `dist/`. Supply the same compiler prefix as above. Verify with `(cd dist && shasum -a 256 -c SHA256SUMS)`.
+Run `python3 tests/run.py` to test the controls without the SDK.
 
-## Device testing
+</details>
 
-Try hiding each control individually, then hide all four. Check that a single press skips consecutive hidden controls and that scrubbing still works. Test songs with and without Genius support and lyrics.
-
-With both strips enabled, check that Shuffle moves out as Repeat moves in, including after changing Shuffle. Compare the timing with the other Now Playing controls. The Repeat icon should stay vertically centred with a 12-pixel gap from the visible track. Check that another press during the slide or an idle timeout restores Shuffle correctly. Try One at a track boundary and All at the end of a playlist. When reporting a problem, include the firmware version, the four visibility settings and the steps to reproduce it.
-
-## License
-
-[GPL-3.0-only](COPYING). This independent extension includes no Apple firmware.
+[GPL-3.0-only](COPYING) · Dr.RetroMod
