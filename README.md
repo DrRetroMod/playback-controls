@@ -23,9 +23,9 @@ Holding the centre button still opens the usual menu. Scrubbing works as before.
 
 ## Install
 
-**v0.5.1 alpha** is designed for the 7th-generation iPod classic running RepriseOS 0.5.3 on Apple firmware 2.0.5.
+**v0.5.1 alpha** targets RepriseOS 0.5.3. Playback Controls was developed on an iPod classic 7G. It should also work on 6G and 6.5G because [RepriseOS uses Apple firmware 2.0.5 on all three models](https://github.com/RepriseOS/repriseos#compatibility). The 6G and 6.5G have not been tested.
 
-1. Open [Build and test](https://github.com/DrRetroMod/playback-controls/actions/workflows/build.yml) and select the latest successful run on `main`. Under **Artifacts**, download and unzip `playback-controls`.
+1. Download [`playback-controls.rvx` from the latest release](https://github.com/DrRetroMod/playback-controls/releases/latest/download/playback-controls.rvx).
 2. Copy `playback-controls.rvx` to `/Reprise/Extensions/` on the iPod. Eject and restart it.
 3. Open **Settings → Extensions → Media** and enable **Playback Controls**.
 

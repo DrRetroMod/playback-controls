@@ -1,6 +1,6 @@
 author_handle = "DrRetroMod"
-models = ["iPod classic (7th generation)"]
-details = "Press the centre button in Now Playing to reach Repeat after Shuffle. Turn the Click Wheel to choose Off, One or All. In Settings > Playback Controls, choose whether Genius, Ratings, Shuffle and Repeat appear. Hiding Shuffle or Repeat leaves the current playback mode unchanged."
+models = ["iPod classic 6G", "iPod classic 6.5G", "iPod classic 7G"]
+details = "Press the centre button in Now Playing to reach Repeat after Shuffle. Turn the Click Wheel to choose Off, One or All. In Settings > Playback Controls, choose whether Genius, Ratings, Shuffle and Repeat appear. Hiding Shuffle or Repeat leaves the current playback mode unchanged. Compatibility with 6G and 6.5G is expected but untested."
 
 [[screenshots]]
 file = "screenshots/shuffle.png"
