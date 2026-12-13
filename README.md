@@ -2,13 +2,13 @@
 
 Change Repeat directly from Now Playing on a seventh-generation iPod classic running [RepriseOS](https://github.com/RepriseOS/repriseos). The extension reuses the Shuffle strip at the bottom of the screen so the album art and track details stay visible.
 
-**v0.3.0 is an alpha build** targeting RepriseOS 0.5.3, RVX API 2.6 and the Apple 2.0.5 firmware layout. The strip has passed simulated tests and still needs testing on an iPod.
+**v0.3.4 is an alpha build** targeting RepriseOS 0.5.3, RVX API 2.6 and the Apple 2.0.5 firmware layout. The updated animation and icon placement have passed simulated tests and still need testing on an iPod.
 
 ## Use it
 
 1. Play a song and tap the centre button until the Shuffle strip appears.
 2. Turn the wheel to pick **Off**, **Songs** or **Albums**.
-3. Tap the centre button again to switch the same strip to Repeat.
+3. Tap the centre button again. The Repeat strip slides in from the right with a target duration of 270 ms. Late UI updates extend the slide to avoid skipping intermediate positions. The Classic Repeat icon is vertically centred and anchored 10 pixels left of the slider frame, like Shuffle. The visible gap can vary because Apple centres the labels within that frame.
 4. Turn the wheel to choose **Off**, **One** or **All**. Tap the centre button to continue.
 
 Under **Settings → Playback Controls**, Show Shuffle and Show Repeat are both on by default. Hide Shuffle to go straight to Repeat. Hiding a control leaves its playback setting unchanged. Holding the centre button opens the usual context menu.
@@ -38,7 +38,7 @@ Run `python3 tests/run.py` for host tests without the SDK. With the SDK configur
 
 ## Device testing
 
-Check that changing Repeat preserves Shuffle, that the icon and highlight update as the wheel turns, and that idle timeout restores the correct strip on the next visit. Try One at a track boundary and All at the end of a playlist. When reporting a problem, include the firmware version, both visibility settings and the steps to reproduce it.
+Compare the slide direction and timing with the other Now Playing controls. Check that changing Repeat preserves Shuffle, that the icon and highlight update as the wheel turns, and that idle timeout restores the correct strip on the next visit. Try One at a track boundary and All at the end of a playlist. When reporting a problem, include the firmware version, both visibility settings and the steps to reproduce it.
 
 ## License
 

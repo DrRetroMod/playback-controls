@@ -1,7 +1,7 @@
 id = "playback-controls"
 name = "Playback Controls"
 description = "Choose which Shuffle and Repeat controls appear on Now Playing."
-version = "0.3.0"
+version = "0.3.4"
 author = "Dr.RetroMod"
 repository = "https://github.com/DrRetroMod/playback-controls"
 license = "GPL-3.0-only"
