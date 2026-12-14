@@ -1,8 +1,8 @@
 # Playback Controls
 
-Change **Shuffle** and **Repeat** without leaving **Now Playing** on your iPod classic. This [RepriseOS](https://github.com/RepriseOS/repriseos) extension adds Repeat after Shuffle and lets you choose which controls the centre button shows.
+Playback Controls adds a **Repeat** slider after the iPod classic’s built-in **Shuffle** slider in **Now Playing**. This [RepriseOS](https://github.com/RepriseOS/repriseos) extension also lets you choose which controls appear when you press the centre button.
 
-| Shuffle | Repeat |
+| Shuffle (built in) | Repeat (added by Playback Controls) |
 | :---: | :---: |
 | ![Now Playing with Shuffle set to Songs](screenshots/shuffle.png) | ![Now Playing with Repeat set to Off](screenshots/repeat.png) |
 | Off · Songs · Albums | Off · One · All |
