@@ -23,7 +23,7 @@ Holding the centre button still opens the usual menu. Scrubbing works as before.
 
 ## Install
 
-**v0.5.1 alpha** targets RepriseOS 0.5.3. Playback Controls was developed on an iPod classic 7G. It should also work on 6G and 6.5G because [RepriseOS uses Apple firmware 2.0.5 on all three models](https://github.com/RepriseOS/repriseos#compatibility). The 6G and 6.5G have not been tested.
+**v0.5.2 alpha** needs RepriseOS 0.5.4 or newer. Playback Controls was developed on an iPod classic 7G. It should also work on 6G and 6.5G because [RepriseOS uses Apple firmware 2.0.5 on all three models](https://github.com/RepriseOS/repriseos#compatibility). The 6G and 6.5G have not been tested.
 
 1. Download [`playback-controls.rvx` from the latest release](https://github.com/DrRetroMod/playback-controls/releases/latest/download/playback-controls.rvx).
 2. Copy `playback-controls.rvx` to `/Reprise/Extensions/` on the iPod. Eject and restart it.
@@ -44,14 +44,14 @@ Check **Settings → Extensions** for a loading error. Playback Controls uses fo
 Use Python 3.11 or newer, GNU Make, a host C compiler and an ARM bare-metal GCC toolchain with binutils. Run these commands from the repository root.
 
 ```sh
-git clone --depth 1 --branch v0.5.3 --sparse https://github.com/RepriseOS/repriseos.git .sdk
+git clone --depth 1 --branch v0.5.5 --sparse https://github.com/RepriseOS/repriseos.git .sdk
 git -C .sdk sparse-checkout set rvx-sdk
 export SDK="$PWD/.sdk/rvx-sdk"
 make release CROSS_COMPILE=arm-none-eabi-
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```
 
-Use `CROSS_COMPILE=arm-elf-eabi-` for the Rockbox toolchain. Set `PYTHON=python3.11` if needed. The build targets RVX API 2.6 and writes `dist/playback-controls.rvx`. No Apple firmware files are needed.
+Use `CROSS_COMPILE=arm-elf-eabi-` for the Rockbox toolchain. Set `PYTHON=python3.11` if needed. The build uses the RepriseOS 0.5.5 SDK (RVX API 2.21) and writes `dist/playback-controls.rvx`. No Apple firmware files are needed.
 
 Run `python3 tests/run.py` to test the controls without the SDK.
 

@@ -33,23 +33,23 @@ static void choose(uint32_t index)
 /* Keep the original keys so upgrades preserve both strip settings. */
 enum { ShowShuffle = 1, ShowRepeat, ShowGenius, ShowRatings };
 static const struct rv_setting settings[] = {
-    RV_SETTING_BOOL(ShowShuffle, "Show Shuffle", 1),
-    RV_SETTING_BOOL(ShowRepeat, "Show Repeat", 1),
-    RV_SETTING_BOOL(ShowGenius, "Show Genius", 1),
-    RV_SETTING_BOOL(ShowRatings, "Show Ratings", 1),
+    RV_SETTING_BOOL(ShowShuffle, 0, 1),
+    RV_SETTING_BOOL(ShowRepeat, 0, 1),
+    RV_SETTING_BOOL(ShowGenius, 0, 1),
+    RV_SETTING_BOOL(ShowRatings, 0, 1),
 };
 static const struct rv_row rows[] = {
-    RV_ROW_SETTING("Show Genius", ShowGenius),
-    RV_ROW_SETTING("Show Ratings", ShowRatings),
-    RV_ROW_SETTING("Show Shuffle", ShowShuffle),
-    RV_ROW_SETTING("Show Repeat", ShowRepeat),
+    RV_ROW_SETTING(RV_TEXT(show_genius), ShowGenius),
+    RV_ROW_SETTING(RV_TEXT(show_ratings), ShowRatings),
+    RV_ROW_SETTING(RV_TEXT(show_shuffle), ShowShuffle),
+    RV_ROW_SETTING(RV_TEXT(show_repeat), ShowRepeat),
 };
 static const struct rv_screen screens[] = {
-    RV_SCREEN_LIST("controls", "Playback Controls", rows),
+    RV_SCREEN_LIST("controls", RV_TEXT_MANIFEST_NAME, rows),
 };
 static const struct rv_menu_entry entries[] = {
     RV_MENU_ENTRY(RV_MENU_SETTINGS, RV_SETTINGS_REPEAT,
-                  RV_ROW_PUSH("Playback Controls", "controls"),
+                  RV_ROW_PUSH(RV_TEXT_MANIFEST_NAME, "controls"),
                   .pane = RV_PANE(.bitmap = RV_BITMAP("settings-playback-controls"))),
 };
 

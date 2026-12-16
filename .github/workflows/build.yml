@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: RepriseOS/repriseos
-          ref: a25dd9c6dcccc1eb720f1469713c44ce64f76f55 # v0.5.3
+          ref: e214ffbc3529db9192704867aa5a7de5a2cd3d9e # v0.5.5
           sparse-checkout: rvx-sdk
           path: .sdk
           persist-credentials: false
