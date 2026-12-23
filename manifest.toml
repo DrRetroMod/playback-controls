@@ -21,7 +21,7 @@ kind = "icon"
 # HandleSelectScrub has chosen the next layout for the current track.
 [[site]]
 name = "after_scrub"
-address = 0x08213dbc
+address = "SITE_MusicNowPlaying_AfterScrub_call"
 expected = 0xebffe718
 kind = "call"
 argc = 2
@@ -29,7 +29,7 @@ argc = 2
 # HandleSelectRating checks whether to bypass the Shuffle strip.
 [[site]]
 name = "skip_slider"
-address = 0x082141b0
+address = "SITE_MusicNowPlaying_SkipSlider_call"
 expected = 0xebfe5dd6
 kind = "call"
 argc = 1
@@ -37,7 +37,7 @@ argc = 1
 # Read of the initial selection after Apple sets the bar up.
 [[site]]
 name = "slider_ready"
-address = 0x082142cc
+address = "SITE_MusicNowPlaying_SliderReady_call"
 expected = 0xebff30eb
 kind = "call"
 argc = 1
@@ -45,7 +45,7 @@ argc = 1
 # OptionBarView + View_draw_clipped_method, before per-child clipping.
 [[site]]
 name = "draw_slider"
-address = 0x08997a34
-expected = 0x08265388
+address = "SITE_OptionBarView_DrawClipped_slot"
+expected = "ADDR_View_DrawClipped"
 kind = "vtable"
 argc = 3

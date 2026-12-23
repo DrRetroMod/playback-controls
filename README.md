@@ -44,16 +44,17 @@ Check **Settings → Extensions** for a loading error. Playback Controls uses fo
 Use Python 3.11 or newer, GNU Make, a host C compiler and an ARM bare-metal GCC toolchain with binutils. Run these commands from the repository root.
 
 ```sh
-git clone --depth 1 --branch v0.5.5 --sparse https://github.com/RepriseOS/repriseos.git .sdk
+git clone --sparse https://github.com/RepriseOS/repriseos.git .sdk
 git -C .sdk sparse-checkout set rvx-sdk
+git -C .sdk checkout 04434fc6cae3ed3a83b08ced0488639c419cc27e
 export SDK="$PWD/.sdk/rvx-sdk"
 make release CROSS_COMPILE=arm-none-eabi-
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```
 
-Use `CROSS_COMPILE=arm-elf-eabi-` for the Rockbox toolchain. Set `PYTHON=python3.11` if needed. The build uses the RepriseOS 0.5.5 SDK (RVX API 2.21) and writes `dist/playback-controls.rvx`. No Apple firmware files are needed.
+Use `CROSS_COMPILE=arm-elf-eabi-` for the Rockbox toolchain. Set `PYTHON=python3.11` if needed. The build uses the pinned RepriseOS SDK (RVX API 2.30) and writes `dist/playback-controls.rvx`. No Apple firmware files are needed.
 
-Run `python3 tests/run.py` to test the controls without the SDK.
+Run `python3 tests/run.py "$SDK"` to test the controls on the host.
 
 </details>
 
