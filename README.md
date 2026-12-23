@@ -46,7 +46,7 @@ Use Python 3.11 or newer, GNU Make, a host C compiler and an ARM bare-metal GCC 
 ```sh
 git clone --sparse https://github.com/RepriseOS/repriseos.git .sdk
 git -C .sdk sparse-checkout set rvx-sdk
-git -C .sdk checkout 04434fc6cae3ed3a83b08ced0488639c419cc27e
+git -C .sdk checkout 52ebc1c6ee92d486da581d764d6498ed0f57aa2d
 export SDK="$PWD/.sdk/rvx-sdk"
 make release CROSS_COMPILE=arm-none-eabi-
 (cd dist && shasum -a 256 -c SHA256SUMS)
