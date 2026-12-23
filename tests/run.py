@@ -1,5 +1,6 @@
 """Exercise actual strip logic against mock UI services and ARM view layouts."""
 from pathlib import Path
+import sys
 import struct
 import subprocess
 import tempfile
@@ -35,15 +36,11 @@ code = r'''
 #include <string.h>
 #define RV_FIELD(b,o,t) (*(t*)((uint8_t*)(b)+(o)))
 #define RV_METHOD(b,m,t) m
-enum { OptionBarView_segment_count=0xa8, OptionBarView_segments=0xac,
-       OptionBarView_selected_label_color=0x1d0, OptionBarView_selection_dirty=0x120,
-       OptionBarSegment_bytes=12, OptionBarSegment_model=0, OptionBarSegment_string=4,
-       Resource_String=0x53747220, View_constraints=0x50, GraphicsContext_bitmap=0x1c,
-       View_parent=0x34, View_window=0x3c,
-       OptionBarView_selected=0x124, Resource_BMap=0x424d6170, Resource_Draw=0x44726177, Interface_OptionBar=0x9080,
-       View_property=0x44, Service_Preferences=0x6000 };
-#define RES_NowPlaying_Classic_Repeat_Image 0x0dad0869
-#define ActionSupportQuery 0xdeadbeef
+#define __ASSEMBLER__
+#include "osos-2.0.5.h"
+#undef __ASSEMBLER__
+#undef Preferences_get_method
+#undef Preferences_set_method
 static uint32_t barbuf[128], iconbuf[128], value, result;
 static int self, show[5]={0,1,1,1,1}, commits, forwarded;
 static int rv_setting_get_int(int h, int k){assert(k>0 && k<5);return show[k];}
@@ -59,7 +56,7 @@ static const char *dispatched;
 static uint32_t rv_hook_next(const void *next,uintptr_t a,uintptr_t b,...){
     forwarded++;last_arg=b;return result;
 }
-static int NowPlaying_DispatchAction(void *controller,const char *name,unsigned arg){
+static int MusicNowPlaying_DispatchAction(void *controller,const char *name,unsigned arg){
     assert((uintptr_t)controller==1 && !arg && !dispatched);
     dispatched=name;return 1;
 }
@@ -70,7 +67,6 @@ static void *slider(void){return inactive ? NULL : barbuf;}
 static uint32_t manager[64], layer[64], root[64], strip[64];
 static int missing, other, fail_timer;
 static uint32_t now, bitmap[64], context[64];
-enum {View_bounds=0x80,BitmapView_context=0x15c,Bitmap_bounds=0x98,OptionBarView_width_total=0xd0};
 static int widths[3]={21,28,21}, border, unavailable;
 static const int32_t bar_edges[12]={
     0,0x80000002,6, 0,0x80000002,62, 0,0x80000008,30, 0,0x80000004,196
@@ -173,7 +169,7 @@ static void View_DrawClipped(void *v,void *arg,const int32_t *clip){
     assert(BOUNDS(v).left==BOUNDS(barbuf).left-320 && BOUNDS(v).right>0);
     assert(BOUNDS(v).top==BOUNDS(barbuf).top && (uintptr_t)arg==2 && (uintptr_t)clip==3);
     assert(RV_FIELD(v,OptionBarView_selection_dirty,uint8_t));
-    assert(!RV_FIELD(v,OptionBarAnimating,uint8_t));
+    assert(!RV_FIELD(v,OptionBarView_remove_tick_client,uint8_t));
     INDEX(v)=99;
     outgoing_draws++;
 }
@@ -251,7 +247,7 @@ int main(void){
     check_settings();
     uintptr_t select=(uintptr_t)"HandleSelectShuffleSlider";
     uintptr_t wheel=(uintptr_t)"HandleWheelShuffleSlider";
-    barbuf[0]=OptionBarVtable;
+    barbuf[0]=ADDR_OptionBarView_vtable;
     RV_FIELD(barbuf,0xa8,uint32_t)=3;
     RV_FIELD(barbuf,View_parent,void*)=strip;
     RV_FIELD(iconbuf,View_parent,void*)=strip;
@@ -483,6 +479,6 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as directory:
     exe = Path(directory) / "test"
-    subprocess.run(["cc", "-x", "c", "-", "-o", exe], input=code, text=True, check=True)
+    subprocess.run(["cc", "-I", sys.argv[1], "-x", "c", "-", "-o", exe], input=code, text=True, check=True)
     subprocess.run([exe], check=True)
 print("PASS: Settings icon, 16 visibility combinations with and without Genius and slider support, 216 strip cases, 507 width/selection cases, paired draws, button routing, delayed callbacks, icon constraints, interrupted animation, timeout recovery and unknown layout")

@@ -8,9 +8,10 @@
 #include <stddef.h>
 
 static rv_extension_handle self;
-/* Settings_HandleAction -> 081e2b44. The service encodes the choice
- * as 605f + index (0816570c), then translates it for playback (0805c700). */
-enum { RepeatKey = 0x605e, RepeatOff = 0x605f };
+/* Settings_HandleAction -> SettingsModel_ToggleRepeat. The service answers
+ * the choice as Preference_RepeatOff + index (PreferencesService_GetResource),
+ * and Preferences_SetRepeatMode translates it for playback. */
+enum { RepeatKey = Preference_Repeat, RepeatOff = Preference_RepeatOff };
 enum { ModeCount = 3 };
 
 static uint32_t current(void *prefs)
@@ -56,19 +57,23 @@ static const struct rv_menu_entry entries[] = {
 /* OSOS 2.0.5, ShuffleSlider template. Keep the resource model so that
  * OptionBarView_Draw measures and draws the device's translated strings. */
 enum {
-    Strip = 0x0dad0900, Slider = 0x0dad0901, Icon = 0x0dad0902,
-    ShuffleLabels = 0x0dad0852, RepeatLabels = 0x0dad0b9a,
-    ShuffleImage = 0x0dad087f, RepeatImage = RES_NowPlaying_Classic_Repeat_Image,
+    Strip = RES_NowPlaying_ShuffleSelector_Template,
+    Slider = RES_ShuffleSlider_Option_View,
+    Icon = RES_ShuffleSlider_Icon_View,
+    ShuffleLabels = RES_NowPlaying_ShuffleOff_String,
+    RepeatLabels = RES_Settings_RepeatOff_String,
+    ShuffleImage = RES_NowPlaying_Large_Shuffle_Image,
+    RepeatImage = RES_NowPlaying_Classic_Repeat_Image,
 };
 #define LABEL(bar,i) RV_FIELD(bar, OptionBarView_segments + (i)*OptionBarSegment_bytes + OptionBarSegment_string, uint32_t)
 #define INDEX(bar) RV_FIELD(bar, OptionBarView_selected, uint32_t)
 
-/* Same active-layout lookup used by Apple's slider handler at 08215414. */
+/* Same active-layout lookup NowPlaying_HandleWheelShuffleSlider uses. */
 static void *find_view(uint32_t id)
 {
     typedef void *(*lookup)(void *, uint32_t);
     void *model = UI_GetSelectionModel();
-    return model ? ((lookup)0x0817d4b8)(model, id) : NULL;
+    return model ? ((lookup)ADDR_SelectionModel_FindView)(model, id) : NULL;
 }
 
 static void *slider(void)
@@ -79,22 +84,23 @@ static void *slider(void)
 
 static void restart_idle(uint32_t controller)
 {
-    ((void (*)(uint32_t))0x0820d7f0)(controller);
+    ((void (*)(uint32_t))ADDR_NowPlaying_RestartTimer)(controller);
 }
 
 static int finish_shuffle(uint32_t controller)
 {
     /* Commit any pending shuffle change before sharing the same bar. */
-    return ((int (*)(uint32_t))0x0821484c)(controller);
+    return ((int (*)(uint32_t))ADDR_NowPlaying_CommitShuffleSlider)(controller);
 }
 
-/* HandleSelectShuffleSlider at 082154d8 checks the commit result. If it
- * changed Shuffle, 082155b0 returns to playback via controller slot 0x138
- * without checking for chapter images or lyrics. */
+/* NowPlaying_HandleSelectShuffleSlider checks the commit result. If it
+ * changed Shuffle, it returns to playback through
+ * MusicNowPlayingScreenController_show_default_layout_method without checking
+ * for chapter images or lyrics. */
 static void return_to_playback(uint32_t controller)
 {
     typedef void (*return_fn)(uint32_t);
-    RV_METHOD(controller, 0x138, return_fn)(controller);
+    RV_METHOD(controller, MusicNowPlayingScreenController_show_default_layout_method, return_fn)(controller);
 }
 
 static int matches(void *bar, uint32_t base)
@@ -121,8 +127,7 @@ static void *strip_view(void *bar)
 
 enum { DurationUs = 230000, FrameMs = 10, MaxStepUs = 40000,
        ScreenWidth = 320 };
-enum { IconGap = 12, TrackHeight = 27, OptionBarContext = 0xd8 };
-enum { OptionBarVtable = 0x089979c4, OptionBarAnimating = 0x1ac };
+enum { IconGap = 12, TrackHeight = 27 };
 typedef struct { int32_t top, left, bottom, right; } Rect;
 #define BOUNDS(v) RV_FIELD(v, View_bounds, Rect)
 
@@ -141,7 +146,7 @@ static struct {
     struct rv_timer *timer;
 } motion;
 
-/* Match OptionBarView_Draw (0x081e0724..0x081e086c) before its first
+/* Match OptionBarView_Draw's label layout (+0x54..+0x19c) before its first
  * repaint. The cached widths may still describe Songs and Albums. */
 static int track_inset(void *bar, int width)
 {
@@ -153,7 +158,7 @@ static int track_inset(void *bar, int width)
             model, Resource_String, RepeatLabels + i) : NULL;
         if (!text)
             return 0;
-        int pixels = GraphicsContext_MeasureUtf8((uint8_t *)bar + OptionBarContext, text);
+        int pixels = GraphicsContext_MeasureUtf8((uint8_t *)bar + OptionBarView_context, text);
         if (pixels < 0 || pixels > width - total)
             return 0;
         total += pixels;
@@ -208,8 +213,8 @@ static void align_icon(void *bar, void *icon)
 static void place(void *view, Rect rect)
 {
     int32_t bounds[] = {rect.top, rect.left, rect.bottom, rect.right};
-    /* OSOS 2.0.5 compares the assigned bounds with the requested ones at
-     * 0x08265ba4. When they match, even invalidate=1 skips repainting.
+    /* View_SetBounds compares the assigned bounds with the requested ones
+     * (View_SetBounds+0x74). When they match, even invalidate=1 skips repainting.
      * Dirty both footprints, on the child's own window, including on exit. */
     const int32_t *live = (const int32_t *)((uint8_t *)view + View_bounds);
     View_InvalidateRect(view, live);
@@ -242,7 +247,7 @@ static uint32_t draw_slider(uint32_t address, uint32_t argument, uint32_t clip,
             LABEL(outgoing,i) = ShuffleLabels + i;
         INDEX(outgoing) = motion.shuffle_index;
         RV_FIELD(outgoing, OptionBarView_selection_dirty, uint8_t) = 1;
-        RV_FIELD(outgoing, OptionBarAnimating, uint8_t) = 0;
+        RV_FIELD(outgoing, OptionBarView_remove_tick_client, uint8_t) = 0;
         View_DrawClipped(outgoing, (void *)argument, (const int32_t *)clip);
     }
     return rv_hook_next(next, address, argument, clip, 0, 0, 0);
@@ -367,8 +372,8 @@ static void frame(void *arg)
 
     int offset = 0;
     if (motion.elapsed < DurationUs) {
-        /* Match UI_SlideLayerIn's quadratic ease-out (OSOS 2.0.5,
-         * 0x0815d2e4, exponent 2 at 0x082a5e98). */
+        /* Match UI_SlideLayerIn's quadratic ease-out
+         * (AnimationEaseOut_Update with UI_SlideEaseExponent, 2.0). */
         uint32_t left = ((DurationUs - motion.elapsed) * 1024u + DurationUs / 2) / DurationUs;
         offset = (motion.travel * left * left + (1u << 19)) >> 20;
     }
@@ -418,7 +423,7 @@ static void prepare_repeat(void *bar, void *icon, int animate)
     motion.track_bar = edges[3] == 0 && (uint32_t)edges[4] == 0x80000002u &&
                        (uint32_t)edges[10] == 0x80000004u && edges[11] == b.right - b.left;
     if (motion.track_bar && shared_parent(bar, icon) &&
-        RV_FIELD(bar, 0, uint32_t) == OptionBarVtable &&
+        RV_FIELD(bar, 0, uint32_t) == ADDR_OptionBarView_vtable &&
         matches(bar, ShuffleLabels) && INDEX(bar) < ModeCount &&
         motion.original_edges[9] == Slider &&
         (uint32_t)motion.original_edges[10] == 0x80000210u) {
@@ -449,7 +454,7 @@ static void display(void *bar, uint32_t base, uint32_t index, int animate)
         icon = find_view(Icon);
     restore(bar, icon);
     if (icon) {
-        uint32_t type = RV_FIELD(icon, 0x40, uint32_t);
+        uint32_t type = RV_FIELD(icon, View_property_type, uint32_t);
         uint32_t image = RV_FIELD(icon, View_property, uint32_t);
         if ((type != Resource_BMap && type != Resource_Draw) ||
             (image != ShuffleImage && image != RepeatImage))
@@ -514,11 +519,11 @@ static uint32_t after_scrub(uint32_t controller, const char *const *event,
         !rv_setting_get_int(self, ShowGenius)) {
         const char *advance = rv_setting_get_int(self, ShowRatings)
             ? "HandleSelectGenius" : "HandleSelectRating";
-        return NowPlaying_DispatchAction((void *)controller, advance, 0);
+        return MusicNowPlaying_DispatchAction((void *)controller, advance, 0);
     }
     if (layout && !strcmp(layout, "GotoRatingLayout") &&
         !rv_setting_get_int(self, ShowRatings))
-        return NowPlaying_DispatchAction((void *)controller, "HandleSelectRating", 0);
+        return MusicNowPlaying_DispatchAction((void *)controller, "HandleSelectRating", 0);
     return rv_hook_next(next, controller, (uintptr_t)event, 0, 0, 0, 0);
 }
 
